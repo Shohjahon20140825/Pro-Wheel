@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ultimate Casino Wheel VIP Responsive</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Orbitron',sans-serif;}
+body{min-height:100vh;background:#0a0f1f;color:#00eaff;display:flex;justify-content:center;align-items:center;overflow:hidden;position:relative;}
+.bg-particle{position:absolute;width:4px;height:4px;border-radius:50%;background:rgba(0,170,255,0.5);animation:moveBg 20s linear infinite;}
+@keyframes moveBg{0%{transform:translateY(0);}100%{transform:translateY(100vh);}}
+.container{display:flex;flex-direction:row;gap:40px;width:95%;max-width:1600px;position:relative;z-index:2;}
+.wheel-wrap{position:relative;flex:1;display:flex;justify-content:center;align-items:center;}
+canvas{border-radius:50%;background:#021422;box-shadow:0 0 60px #00eaff,0 0 150px #0077ff inset;}
+canvas.metallic{box-shadow:0 0 30px #00eaff inset,0 0 50px #0077ff inset,0 0 80px #00eaff;background: radial-gradient(circle at 30% 30%,#021c2f,#001020);}
+.pointer{position:absolute;top:50%;left:50%;transform:translate(-50%,-100%);width:0;height:0;border-left:20px solid #00eaff;border-top:12px solid transparent;border-bottom:12px solid transparent;z-index:5;animation:pointerGlow 1s infinite alternate;box-shadow:0 0 15px #00eaff;}
+@keyframes pointerGlow{0%{transform:translate(-50%,-100%) rotate(-2deg);}100%{transform:translate(-50%,-100%) rotate(2deg);}}
+.controls{width:400px;background:rgba(0,0,30,0.7);padding:30px;border-radius:20px;backdrop-filter:blur(20px);box-shadow:0 0 40px #0077ff;display:flex;flex-direction:column;gap:15px;position:relative;z-index:2;}
+.input-box{display:flex;gap:10px;} input{flex:1;padding:12px;border:none;border-radius:12px;background:#020817;color:#00eaff;}
+.item-list{display:flex;flex-direction:column;gap:8px;max-height:180px;overflow-y:auto;}
+.item{background:#001a33;padding:8px 12px;border-radius:12px;display:flex;justify-content:space-between;align-items:center;cursor:grab;}
+.item.dragging{opacity:0.5;} .item button{background:none;border:none;color:red;cursor:pointer;font-weight:bold;}
+.slider-box{display:flex;flex-direction:column;gap:5px;} input[type=range]{accent-color:#00eaff;}
+button{padding:14px;border:none;border-radius:14px;cursor:pointer;font-weight:700;transition:0.3s;}
+.spin-btn{background:linear-gradient(45deg,#00eaff,#0066ff);color:white;box-shadow:0 0 25px #00eaff;}
+.spin-btn:hover{transform:scale(1.08);}
+.popup{position:fixed;bottom:-100%;left:50%;transform:translateX(-50%);background:#020817;padding:30px;border-radius:20px;box-shadow:0 0 60px #00eaff;transition:0.6s;text-align:center;z-index:3;}
+.popup.show{bottom:50px;}
+.trail{position:absolute;width:6px;height:6px;border-radius:50%;pointer-events:none;mix-blend-mode:screen;opacity:0.7;background:#00eaff;}
+.confetti{position:absolute;width:8px;height:8px;background:linear-gradient(45deg,#00eaff,#0066ff);top:0;left:0;pointer-events:none;animation:confettiFall linear forwards;}
+@keyframes confettiFall{0%{transform:translateY(0) rotate(0deg);}100%{transform:translateY(100vh) rotate(360deg);}}
+.history-box{margin-top:15px;background:rgba(0,0,30,0.6);padding:10px;border-radius:12px;max-height:120px;overflow-y:auto;box-shadow:0 0 20px #00eaff;color:#00ffff;font-size:14px;}
+@media(max-width:900px){.container{flex-direction:column;align-items:center;}.controls{width:90%;}canvas{width:90vw;height:90vw;}}
+</style>
+</head>
+<body>
+
+<!-- Background particles -->
+<script>
+for(let i=0;i<100;i++){
+let p=document.createElement("div");
+p.className="bg-particle";
+p.style.left=Math.random()*window.innerWidth+"px";
+p.style.top=Math.random()*window.innerHeight+"px";
+p.style.width=(Math.random()*3+2)+"px";
+p.style.height=(Math.random()*3+2)+"px";
+p.style.animationDuration=(10+Math.random()*10)+"s";
+document.body.appendChild(p);
+}
+</script>
+
+<div class="container">
+<div class="wheel-wrap">
+<canvas id="wheel" width="500" height="500" class="metallic"></canvas>
+<div class="pointer"></div>
+</div>
+
+<div class="controls">
+<h2>CASINO WHEEL</h2>
+<div class="input-box">
+<input type="text" id="itemInput" placeholder="Type item and press Enter">
+</div>
+
+<div class="item-list" id="itemList"></div>
+
+<div class="slider-box">
+<label>Spin Speed</label>
+<input type="range" id="strength" min="0.3" max="1.5" step="0.1" value="0.8">
+</div>
+
+<button class="spin-btn" onclick="spin()">SPIN</button>
+<button class="spin-btn" onclick="downloadWheel()">DOWNLOAD WHEEL</button>
+
+<div class="history-box" id="spinHistory"><strong>Spin History:</strong></div>
+</div>
+</div>
+
+<div class="popup" id="popup">
+<h2 id="winnerText"></h2>
+<button onclick="removeWinner()">REMOVE</button>
+<button class="spin-btn" onclick="closePopup()">CLOSE</button>
+</div>
+
+<audio id="tickSound" src="https://assets.mixkit.co/sfx/preview/mixkit-slot-machine-tick-1936.mp3"></audio>
+
+<script>
+const canvas=document.getElementById("wheel");
+const ctx=canvas.getContext("2d");
+const radius=canvas.width/2;
+
+let items=[],angle=0,velocity=0,spinning=false,winnerIndex=null,lastTickIndex=null;
+
+const itemList=document.getElementById("itemList");
+const input=document.getElementById("itemInput");
+const strengthSlider=document.getElementById("strength");
+const tickSound=document.getElementById("tickSound");
+const historyBox=document.getElementById("spinHistory");
+
+/* Add item */
+input.addEventListener("keypress",e=>{
+if(e.key==="Enter" && input.value.trim()!==""){items.push(input.value.trim());input.value="";renderItems();drawWheel();}});
+
+/* CTRL + Enter spin */
+input.addEventListener("keydown", e => { if(e.key==="Enter" && e.ctrlKey) spin(); });
+
+/* Drag & Drop render */
+function renderItems(){itemList.innerHTML="";items.forEach((item,index)=>{let div=document.createElement("div");div.className="item";div.draggable=true;div.dataset.index=index;div.innerHTML=`${item} <button onclick="deleteItem(${index})">✖</button>`;itemList.appendChild(div);});}
+itemList.addEventListener("dragstart",e=>{if(e.target.classList.contains("item")) e.target.classList.add("dragging");});
+itemList.addEventListener("dragend",e=>{if(e.target.classList.contains("item")) e.target.classList.remove("dragging");});
+itemList.addEventListener("dragover",e=>{e.preventDefault();const dragging=document.querySelector(".dragging");const afterElement=getDragAfterElement(itemList,e.clientY);if(afterElement==null){itemList.appendChild(dragging);}else{itemList.insertBefore(dragging,afterElement);}updateOrder();});
+function getDragAfterElement(container,y){const elements=[...container.querySelectorAll(".item:not(.dragging)")];return elements.reduce((closest,child)=>{const box=child.getBoundingClientRect();const offset=y-box.top-box.height/2;if(offset<0 && offset>closest.offset) return {offset:offset,element:child};else return closest;},{offset:Number.NEGATIVE_INFINITY}).element;}
+function updateOrder(){items=[...itemList.children].map(div=>div.textContent.slice(0,-1));drawWheel();}
+function deleteItem(index){items.splice(index,1);renderItems();drawWheel();}
+
+/* Draw wheel 3D */
+function drawWheel(){ctx.clearRect(0,0,canvas.width,canvas.height);if(items.length===0) return;const slice=2*Math.PI/items.length;items.forEach((item,i)=>{ctx.beginPath();ctx.moveTo(radius,radius);ctx.arc(radius,radius,radius,i*slice+angle,(i+1)*slice+angle);ctx.fillStyle=`hsl(${i*360/items.length},90%,50%)`;ctx.shadowColor="#00eaff";ctx.shadowBlur=15;ctx.fill();ctx.save();ctx.translate(radius,radius);ctx.rotate(i*slice+slice/2+angle);ctx.textAlign="right";ctx.fillStyle="white";ctx.font="16px Orbitron";ctx.fillText(item,radius-20,10);ctx.restore();});}
+
+/* Spin */
+function spin(){if(spinning||items.length<2) return;spinning=true;velocity=Math.random()*0.3+parseFloat(strengthSlider.value);requestAnimationFrame(update);}
+function update(){if(!spinning) return;angle+=velocity;velocity*=0.985;playTick();drawWheel();if(velocity>0.02) requestAnimationFrame(update);else{spinning=false;detectWinner();}}
+
+/* Tick */
+function playTick(){const slice=2*Math.PI/items.length;let normalized=(2*Math.PI-angle%(2*Math.PI))%(2*Math.PI);let index=Math.floor(normalized/slice);if(index!==lastTickIndex){tickSound.currentTime=0;tickSound.play();lastTickIndex=index;}}
+
+/* Winner + confetti + history */
+function detectWinner(){const slice=2*Math.PI/items.length;let normalized=(2*Math.PI-angle%(2*Math.PI))%(2*Math.PI);winnerIndex=Math.floor(normalized/slice);document.getElementById("winnerText").innerText="WINNER: "+items[winnerIndex];document.getElementById("popup").classList.add("show");spawnConfetti();updateHistory(items[winnerIndex]);}
+function removeWinner(){if(winnerIndex!==null){items.splice(winnerIndex,1);renderItems();drawWheel();closePopup();}}
+function closePopup(){document.getElementById("popup").classList.remove("show");}
+function updateHistory(winner){let entry=document.createElement("div");entry.innerText=winner;historyBox.appendChild(entry);historyBox.scrollTop=historyBox.scrollHeight;}
+
+/* Download */
+function downloadWheel(){const link=document.createElement('a');link.download='casino_wheel.png';link.href=canvas.toDataURL();link.click();}
+
+drawWheel();
+
+/* Mouse trail */
+document.addEventListener("mousemove",e=>{let trail=document.createElement("div");trail.className="trail";trail.style.left=e.clientX+"px";trail.style.top=e.clientY+"px";document.body.appendChild(trail);setTimeout(()=>trail.remove(),500);});
+
+/* Confetti */
+function spawnConfetti(){for(let i=0;i<50;i++){let c=document.createElement("div");c.className="confetti";c.style.left=Math.random()*window.innerWidth+"px";c.style.background="hsl("+Math.random()*360+",100%,50%)";c.style.animationDuration=(2+Math.random()*2)+"s";document.body.appendChild(c);setTimeout(()=>c.remove(),4000);}}
+</script>
+
+</body>
+</html>
